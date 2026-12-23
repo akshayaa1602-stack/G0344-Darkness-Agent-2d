@@ -10,13 +10,19 @@ const CONFIG = {
     PLAYER_RADIUS: 14,
     GRID_SIZE: 48,
     COLORS: {
-        BG: '#0d1017',
-        GRID: '#151b26',
-        WALL: '#1e293b',
-        WALL_BORDER: '#334155',
+        BG: '#080b12',
+        FLOOR_ALT: '#0b101b',
+        GRID: '#131c2e',
+        WALL: '#1b263b',
+        WALL_TOP: '#2a3a57',
+        WALL_BORDER: '#3b5278',
+        OBSTACLE: '#1e293b',
+        OBSTACLE_BORDER: '#475569',
+        SECURITY_FILL: 'rgba(239, 68, 68, 0.09)',
+        SECURITY_BORDER: 'rgba(239, 68, 68, 0.45)',
         PLAYER: '#38bdf8',
         PLAYER_CORE: '#e0f2fe',
-        FLASHLIGHT: 'rgba(56, 189, 248, 0.14)',
+        FLASHLIGHT: 'rgba(56, 189, 248, 0.18)',
         TEXT_PRIMARY: '#f8fafc',
         TEXT_SECONDARY: '#94a3b8',
         ACCENT: '#38bdf8'
@@ -87,7 +93,7 @@ class Player {
         this.angle = 0;
     }
 
-    update(dt, input, bounds) {
+    update(dt, input, world) {
         let dx = 0;
         let dy = 0;
 
@@ -102,28 +108,57 @@ class Player {
             dy /= length;
         }
 
-        this.x += dx * this.speed * dt;
-        this.y += dy * this.speed * dt;
+        const solids = [...world.walls, ...world.obstacles];
 
-        // Clamp within arena bounds
-        this.x = Math.max(this.radius, Math.min(bounds.width - this.radius, this.x));
-        this.y = Math.max(this.radius, Math.min(bounds.height - this.radius, this.y));
+        // Move X and resolve collisions
+        this.x += dx * this.speed * dt;
+        this.x = Math.max(this.radius, Math.min(world.width - this.radius, this.x));
+        for (const rect of solids) {
+            this.resolveCircleRect(rect);
+        }
+
+        // Move Y and resolve collisions
+        this.y += dy * this.speed * dt;
+        this.y = Math.max(this.radius, Math.min(world.height - this.radius, this.y));
+        for (const rect of solids) {
+            this.resolveCircleRect(rect);
+        }
 
         // Aim toward mouse cursor
         this.angle = Math.atan2(input.mouse.y - this.y, input.mouse.x - this.x);
     }
 
+    resolveCircleRect(rect) {
+        const closestX = Math.max(rect.x, Math.min(this.x, rect.x + rect.w));
+        const closestY = Math.max(rect.y, Math.min(this.y, rect.y + rect.h));
+        const distX = this.x - closestX;
+        const distY = this.y - closestY;
+        const distSq = distX * distX + distY * distY;
+
+        if (distSq < this.radius * this.radius && distSq > 0) {
+            const dist = Math.sqrt(distSq);
+            const overlap = this.radius - dist;
+            this.x += (distX / dist) * overlap;
+            this.y += (distY / dist) * overlap;
+        }
+    }
+
     render(ctx) {
-        // Vision / flashlight cone stub
+        // Vision / flashlight cone with soft radial gradient
         ctx.save();
         ctx.translate(this.x, this.y);
         ctx.rotate(this.angle);
 
+        const coneGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, 190);
+        coneGrad.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+        coneGrad.addColorStop(0.6, 'rgba(56, 189, 248, 0.10)');
+        coneGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, 170, -0.35, 0.35);
+        ctx.arc(0, 0, 190, -0.36, 0.36);
         ctx.closePath();
-        ctx.fillStyle = CONFIG.COLORS.FLASHLIGHT;
+        ctx.fillStyle = coneGrad;
         ctx.fill();
 
         // Agent body
@@ -143,26 +178,76 @@ class Player {
 }
 
 /**
- * Basic world/level container.
+ * Dark secret facility environment with floors, walls, corridors,
+ * security areas, clearly visible obstacles, and lighting effects.
  */
 class World {
     constructor(width, height) {
         this.width = width;
         this.height = height;
+
+        // Facility perimeter & interior corridor walls
+        this.walls = [
+            // Outer perimeter
+            { x: 0, y: 0, w: width, h: 16 },
+            { x: 0, y: height - 16, w: width, h: 16 },
+            { x: 0, y: 0, w: 16, h: height },
+            { x: width - 16, y: 0, w: 16, h: height },
+
+            // West wing / Entry airlock partition
+            { x: 240, y: 16, w: 20, h: 176 },
+            { x: 240, y: 288, w: 20, h: 236 },
+
+            // Central corridor dividers
+            { x: 480, y: 144, w: 20, h: 144 },
+            { x: 480, y: 384, w: 20, h: 140 },
+
+            // East security vault walls
+            { x: 700, y: 16, w: 20, h: 224 },
+            { x: 700, y: 336, w: 20, h: 188 }
+        ];
+
+        // Clearly visible cover obstacles (crates, server racks, pillars)
         this.obstacles = [
-            { x: 180, y: 120, w: 96, h: 48 },
-            { x: 680, y: 140, w: 48, h: 120 },
-            { x: 240, y: 360, w: 140, h: 48 },
-            { x: 600, y: 370, w: 96, h: 48 }
+            { x: 96, y: 96, w: 64, h: 48, label: 'CRATE' },
+            { x: 96, y: 384, w: 64, h: 48, label: 'CRATE' },
+            { x: 336, y: 96, w: 80, h: 40, label: 'SERVER' },
+            { x: 336, y: 384, w: 80, h: 40, label: 'SERVER' },
+            { x: 560, y: 216, w: 64, h: 64, label: 'PILLAR' },
+            { x: 800, y: 112, w: 72, h: 48, label: 'VAULT' },
+            { x: 800, y: 380, w: 72, h: 48, label: 'VAULT' }
+        ];
+
+        // Marked security / restricted zones
+        this.securityAreas = [
+            { x: 288, y: 192, w: 160, h: 144, label: 'SEC-A' },
+            { x: 720, y: 192, w: 224, h: 192, label: 'RESTRICTED' }
+        ];
+
+        // Ambient facility overhead lights
+        this.lights = [
+            { x: 128, y: 240, r: 150, color: 'rgba(56, 189, 248, 0.08)' },
+            { x: 368, y: 264, r: 160, color: 'rgba(239, 68, 68, 0.08)' },
+            { x: 592, y: 120, r: 150, color: 'rgba(56, 189, 248, 0.07)' },
+            { x: 832, y: 288, r: 180, color: 'rgba(239, 68, 68, 0.10)' }
         ];
     }
 
     render(ctx) {
-        // Background
+        // Base facility floor
         ctx.fillStyle = CONFIG.COLORS.BG;
         ctx.fillRect(0, 0, this.width, this.height);
 
-        // Subtle tactical grid
+        // Alternating floor panels for depth
+        ctx.fillStyle = CONFIG.COLORS.FLOOR_ALT;
+        for (let x = 0; x < this.width; x += CONFIG.GRID_SIZE * 2) {
+            for (let y = 0; y < this.height; y += CONFIG.GRID_SIZE * 2) {
+                ctx.fillRect(x, y, CONFIG.GRID_SIZE, CONFIG.GRID_SIZE);
+                ctx.fillRect(x + CONFIG.GRID_SIZE, y + CONFIG.GRID_SIZE, CONFIG.GRID_SIZE, CONFIG.GRID_SIZE);
+            }
+        }
+
+        // Tactical grid lines
         ctx.strokeStyle = CONFIG.COLORS.GRID;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -176,13 +261,51 @@ class World {
         }
         ctx.stroke();
 
-        // Placeholder cover blocks
+        // Security areas
+        for (const zone of this.securityAreas) {
+            ctx.fillStyle = CONFIG.COLORS.SECURITY_FILL;
+            ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
+            ctx.strokeStyle = CONFIG.COLORS.SECURITY_BORDER;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = 'rgba(248, 113, 113, 0.55)';
+            ctx.font = 'bold 11px "Segoe UI", sans-serif';
+            ctx.fillText(zone.label, zone.x + 8, zone.y + 18);
+        }
+
+        // Overhead facility lighting pools
+        for (const light of this.lights) {
+            const grad = ctx.createRadialGradient(light.x, light.y, 10, light.x, light.y, light.r);
+            grad.addColorStop(0, light.color);
+            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(light.x, light.y, light.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // Clearly visible obstacles
         for (const obs of this.obstacles) {
-            ctx.fillStyle = CONFIG.COLORS.WALL;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.fillRect(obs.x + 4, obs.y + 4, obs.w, obs.h);
+
+            ctx.fillStyle = CONFIG.COLORS.OBSTACLE;
             ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
-            ctx.strokeStyle = CONFIG.COLORS.WALL_BORDER;
+            ctx.strokeStyle = CONFIG.COLORS.OBSTACLE_BORDER;
             ctx.lineWidth = 2;
             ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        }
+
+        // Facility walls
+        for (const wall of this.walls) {
+            ctx.fillStyle = CONFIG.COLORS.WALL;
+            ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+            ctx.strokeStyle = CONFIG.COLORS.WALL_BORDER;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
         }
     }
 }
@@ -196,7 +319,7 @@ class Game {
         this.ctx = canvas.getContext('2d');
         this.input = new InputHandler(canvas);
         this.world = new World(CONFIG.WIDTH, CONFIG.HEIGHT);
-        this.player = new Player(CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2);
+        this.player = new Player(80, CONFIG.HEIGHT / 2);
         this.state = GameState.MENU;
         this.selectedLevel = 1;
         this.lastTime = 0;
@@ -235,7 +358,7 @@ class Game {
         this.state = GameState.PLAYING;
         this.mainMenuEl.classList.add('hidden');
         this.instructionsEl.classList.add('hidden');
-        this.player = new Player(CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2);
+        this.player = new Player(80, CONFIG.HEIGHT / 2);
     }
 
     showInstructions() {
@@ -276,10 +399,7 @@ class Game {
         }
 
         if (this.state === GameState.PLAYING) {
-            this.player.update(dt, this.input, {
-                width: this.world.width,
-                height: this.world.height
-            });
+            this.player.update(dt, this.input, this.world);
         }
     }
 
