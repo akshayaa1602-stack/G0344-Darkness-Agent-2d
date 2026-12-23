@@ -33,7 +33,9 @@ const GameState = Object.freeze({
     MENU: 'MENU',
     PLAYING: 'PLAYING',
     PAUSED: 'PAUSED',
-    GAME_OVER: 'GAME_OVER'
+    LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+    GAME_OVER: 'GAME_OVER',
+    GAME_WON: 'GAME_WON'
 });
 
 /**
@@ -347,6 +349,7 @@ class Game {
         this.player = new Player(80, CONFIG.HEIGHT / 2);
         this.state = GameState.MENU;
         this.selectedLevel = 1;
+        this.maxLevel = 3;
         this.lastTime = 0;
         this.rafId = null;
 
@@ -394,6 +397,15 @@ class Game {
         this.setState(GameState.PLAYING);
     }
 
+    nextLevel() {
+        if (this.selectedLevel < this.maxLevel) {
+            this.selectLevel(this.selectedLevel + 1, document.querySelectorAll('.level-card'));
+            this.startGame();
+        } else {
+            this.setState(GameState.GAME_WON);
+        }
+    }
+
     returnToMenu() {
         this.setState(GameState.MENU);
     }
@@ -424,29 +436,50 @@ class Game {
     }
 
     update(dt) {
-        if (this.state === GameState.MENU) {
-            if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
-                this.startGame();
-            }
-            return;
-        }
+        switch (this.state) {
+            case GameState.MENU:
+                if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+                    this.startGame();
+                }
+                break;
 
-        if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape')) {
-            if (this.state === GameState.PLAYING) {
-                this.setState(GameState.PAUSED);
-            } else if (this.state === GameState.PAUSED) {
-                this.setState(GameState.PLAYING);
-            }
-            return;
-        }
+            case GameState.PLAYING:
+                if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape')) {
+                    this.setState(GameState.PAUSED);
+                    return;
+                }
+                this.player.update(dt, this.input, this.world);
+                break;
 
-        if (this.state === GameState.PAUSED && this.input.wasPressed('KeyM')) {
-            this.returnToMenu();
-            return;
-        }
+            case GameState.PAUSED:
+                if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape')) {
+                    this.setState(GameState.PLAYING);
+                } else if (this.input.wasPressed('KeyM')) {
+                    this.returnToMenu();
+                }
+                break;
 
-        if (this.state === GameState.PLAYING) {
-            this.player.update(dt, this.input, this.world);
+            case GameState.LEVEL_COMPLETE:
+                if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+                    this.nextLevel();
+                } else if (this.input.wasPressed('KeyM')) {
+                    this.returnToMenu();
+                }
+                break;
+
+            case GameState.GAME_OVER:
+                if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
+                    this.startGame();
+                } else if (this.input.wasPressed('KeyM')) {
+                    this.returnToMenu();
+                }
+                break;
+
+            case GameState.GAME_WON:
+                if (this.input.wasPressed('Enter') || this.input.wasPressed('Space') || this.input.wasPressed('KeyM')) {
+                    this.returnToMenu();
+                }
+                break;
         }
     }
 
@@ -455,12 +488,22 @@ class Game {
         this.world.render(this.ctx);
         this.player.render(this.ctx);
 
-        if (this.state === GameState.PLAYING) {
-            this.renderHUD();
-        } else if (this.state === GameState.PAUSED) {
-            this.renderOverlay('PAUSED', 'Press P / ESC to Resume  |  M for Menu');
-        } else if (this.state === GameState.GAME_OVER) {
-            this.renderOverlay('MISSION FAILED', 'Press ENTER to Retry');
+        switch (this.state) {
+            case GameState.PLAYING:
+                this.renderHUD();
+                break;
+            case GameState.PAUSED:
+                this.renderOverlay('PAUSED', 'Press P / ESC to Resume  |  M for Menu');
+                break;
+            case GameState.LEVEL_COMPLETE:
+                this.renderOverlay(`SECTOR 0${this.selectedLevel} COMPLETE`, 'Press ENTER for Next Sector  |  M for Menu');
+                break;
+            case GameState.GAME_OVER:
+                this.renderOverlay('MISSION FAILED', 'Press ENTER to Retry  |  M for Menu');
+                break;
+            case GameState.GAME_WON:
+                this.renderOverlay('ALL SECTORS CLEARED', 'Press ENTER or M for Main Menu');
+                break;
         }
     }
 
