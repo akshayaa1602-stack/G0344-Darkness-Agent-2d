@@ -198,7 +198,52 @@ class Game {
         this.world = new World(CONFIG.WIDTH, CONFIG.HEIGHT);
         this.player = new Player(CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2);
         this.state = GameState.MENU;
+        this.selectedLevel = 1;
         this.lastTime = 0;
+
+        this.mainMenuEl = document.getElementById('main-menu');
+        this.instructionsEl = document.getElementById('instructions-panel');
+        this.bindMenuEvents();
+    }
+
+    bindMenuEvents() {
+        const startBtn = document.getElementById('btn-start');
+        const instructionsBtn = document.getElementById('btn-instructions');
+        const backBtn = document.getElementById('btn-back-instructions');
+        const levelCards = document.querySelectorAll('.level-card');
+
+        startBtn.addEventListener('click', () => this.startGame());
+        instructionsBtn.addEventListener('click', () => this.showInstructions());
+        backBtn.addEventListener('click', () => this.hideInstructions());
+
+        levelCards.forEach((card) => {
+            card.addEventListener('click', () => {
+                const levelId = Number(card.dataset.level);
+                this.selectLevel(levelId, levelCards);
+            });
+        });
+    }
+
+    selectLevel(levelId, levelCards) {
+        this.selectedLevel = levelId;
+        levelCards.forEach((card) => {
+            card.classList.toggle('active', Number(card.dataset.level) === levelId);
+        });
+    }
+
+    startGame() {
+        this.state = GameState.PLAYING;
+        this.mainMenuEl.classList.add('hidden');
+        this.instructionsEl.classList.add('hidden');
+        this.player = new Player(CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2);
+    }
+
+    showInstructions() {
+        this.instructionsEl.classList.remove('hidden');
+    }
+
+    hideInstructions() {
+        this.instructionsEl.classList.add('hidden');
     }
 
     start() {
@@ -220,7 +265,7 @@ class Game {
     update(dt) {
         if (this.state === GameState.MENU) {
             if (this.input.wasPressed('Enter') || this.input.wasPressed('Space')) {
-                this.state = GameState.PLAYING;
+                this.startGame();
             }
             return;
         }
@@ -244,8 +289,6 @@ class Game {
 
         if (this.state === GameState.PLAYING) {
             this.renderHUD();
-        } else if (this.state === GameState.MENU) {
-            this.renderOverlay('G0344 - DARKNESS AGENT', 'Press ENTER or SPACE to Deploy');
         } else if (this.state === GameState.PAUSED) {
             this.renderOverlay('PAUSED', 'Press P or ESC to Resume');
         }
@@ -256,7 +299,7 @@ class Game {
         ctx.save();
         ctx.fillStyle = CONFIG.COLORS.TEXT_SECONDARY;
         ctx.font = '13px "Segoe UI", sans-serif';
-        ctx.fillText('WASD / Arrows: Move  |  Mouse: Aim  |  P / ESC: Pause', 16, 24);
+        ctx.fillText(`Sector 0${this.selectedLevel}  |  WASD / Arrows: Move  |  Mouse: Aim  |  P / ESC: Pause`, 16, 24);
         ctx.restore();
     }
 

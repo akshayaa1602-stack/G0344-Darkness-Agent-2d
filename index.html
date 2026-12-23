@@ -9,6 +9,67 @@
 <body>
     <div id="game-container">
         <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+        <!-- Main Menu Overlay -->
+        <div id="main-menu" class="menu-overlay">
+            <div class="menu-bg-grid"></div>
+            <div class="menu-bg-glow"></div>
+
+            <div class="menu-content">
+                <header class="menu-header">
+                    <span class="mission-tag">OPERATION // G0344</span>
+                    <h1 class="game-title">DARKNESS <span>AGENT</span></h1>
+                    <p class="game-subtitle">Tactical 2D Stealth Infiltration</p>
+                </header>
+
+                <div class="menu-actions">
+                    <button id="btn-start" class="btn btn-primary" type="button">
+                        <span class="btn-icon">&#9654;</span> Start Game
+                    </button>
+                    <button id="btn-instructions" class="btn btn-secondary" type="button">
+                        <span class="btn-icon">&#9432;</span> Instructions
+                    </button>
+                </div>
+
+                <section id="level-selection" class="level-section" aria-label="Level Selection">
+                    <h2 class="section-title">Level Selection</h2>
+                    <div class="level-grid">
+                        <button class="level-card active" data-level="1" type="button">
+                            <span class="level-num">01</span>
+                            <span class="level-name">Shadow Entry</span>
+                            <span class="level-diff">Recruit</span>
+                        </button>
+                        <button class="level-card" data-level="2" type="button">
+                            <span class="level-num">02</span>
+                            <span class="level-name">Vault Corridor</span>
+                            <span class="level-diff">Operative</span>
+                        </button>
+                        <button class="level-card" data-level="3" type="button">
+                            <span class="level-num">03</span>
+                            <span class="level-name">Core Nexus</span>
+                            <span class="level-diff">Phantom</span>
+                        </button>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- Instructions Panel -->
+        <div id="instructions-panel" class="menu-overlay hidden" role="dialog" aria-labelledby="instructions-title">
+            <div class="menu-bg-grid"></div>
+            <div class="instructions-card">
+                <h2 id="instructions-title" class="section-title">Mission Briefing &amp; Controls</h2>
+                <ul class="instructions-list">
+                    <li><span class="key-badge">W A S D</span> or <span class="key-badge">Arrows</span> — Move Agent</li>
+                    <li><span class="key-badge">Mouse</span> — Aim Flashlight / Vision Cone</li>
+                    <li><span class="key-badge">P</span> or <span class="key-badge">ESC</span> — Pause / Resume Mission</li>
+                </ul>
+                <p class="instructions-note">
+                    Stay out of hostile sightlines, use cover blocks to conceal your movement, and reach the extraction point.
+                </p>
+                <button id="btn-back-instructions" class="btn btn-secondary" type="button">Back to Menu</button>
+            </div>
+        </div>
     </div>
     <script src="game.js"></script>
 </body>
