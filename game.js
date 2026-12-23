@@ -32,8 +32,53 @@ const CONFIG = {
 const GameState = Object.freeze({
     MENU: 'MENU',
     PLAYING: 'PLAYING',
-    PAUSED: 'PAUSED'
+    PAUSED: 'PAUSED',
+    GAME_OVER: 'GAME_OVER'
 });
+
+/**
+ * Reusable canvas rendering helpers.
+ */
+const RenderUtils = {
+    clearCanvas(ctx, width, height) {
+        ctx.clearRect(0, 0, width, height);
+    },
+
+    drawGrid(ctx, width, height, size, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= width; x += size) {
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, height);
+        }
+        for (let y = 0; y <= height; y += size) {
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+        }
+        ctx.stroke();
+    },
+
+    drawRectWithBorder(ctx, x, y, w, h, fill, stroke, lineWidth = 1.5) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(x, y, w, h);
+        if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lineWidth;
+            ctx.strokeRect(x, y, w, h);
+        }
+    },
+
+    drawRadialLight(ctx, x, y, radius, color) {
+        const grad = ctx.createRadialGradient(x, y, 8, x, y, radius);
+        grad.addColorStop(0, color);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+};
 
 /**
  * Handles keyboard and mouse input state.
@@ -248,18 +293,7 @@ class World {
         }
 
         // Tactical grid lines
-        ctx.strokeStyle = CONFIG.COLORS.GRID;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 0; x <= this.width; x += CONFIG.GRID_SIZE) {
-            ctx.moveTo(x, 0);
-            ctx.lineTo(x, this.height);
-        }
-        for (let y = 0; y <= this.height; y += CONFIG.GRID_SIZE) {
-            ctx.moveTo(0, y);
-            ctx.lineTo(this.width, y);
-        }
-        ctx.stroke();
+        RenderUtils.drawGrid(ctx, this.width, this.height, CONFIG.GRID_SIZE, CONFIG.COLORS.GRID);
 
         // Security areas
         for (const zone of this.securityAreas) {
@@ -278,34 +312,25 @@ class World {
 
         // Overhead facility lighting pools
         for (const light of this.lights) {
-            const grad = ctx.createRadialGradient(light.x, light.y, 10, light.x, light.y, light.r);
-            grad.addColorStop(0, light.color);
-            grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(light.x, light.y, light.r, 0, Math.PI * 2);
-            ctx.fill();
+            RenderUtils.drawRadialLight(ctx, light.x, light.y, light.r, light.color);
         }
 
         // Clearly visible obstacles
         for (const obs of this.obstacles) {
             ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
             ctx.fillRect(obs.x + 4, obs.y + 4, obs.w, obs.h);
-
-            ctx.fillStyle = CONFIG.COLORS.OBSTACLE;
-            ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
-            ctx.strokeStyle = CONFIG.COLORS.OBSTACLE_BORDER;
-            ctx.lineWidth = 2;
-            ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+            RenderUtils.drawRectWithBorder(
+                ctx, obs.x, obs.y, obs.w, obs.h,
+                CONFIG.COLORS.OBSTACLE, CONFIG.COLORS.OBSTACLE_BORDER, 2
+            );
         }
 
         // Facility walls
         for (const wall of this.walls) {
-            ctx.fillStyle = CONFIG.COLORS.WALL;
-            ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-            ctx.strokeStyle = CONFIG.COLORS.WALL_BORDER;
-            ctx.lineWidth = 1.5;
-            ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+            RenderUtils.drawRectWithBorder(
+                ctx, wall.x, wall.y, wall.w, wall.h,
+                CONFIG.COLORS.WALL, CONFIG.COLORS.WALL_BORDER, 1.5
+            );
         }
     }
 }
@@ -323,6 +348,7 @@ class Game {
         this.state = GameState.MENU;
         this.selectedLevel = 1;
         this.lastTime = 0;
+        this.rafId = null;
 
         this.mainMenuEl = document.getElementById('main-menu');
         this.instructionsEl = document.getElementById('instructions-panel');
@@ -354,11 +380,22 @@ class Game {
         });
     }
 
+    setState(newState) {
+        this.state = newState;
+        const showMenu = newState === GameState.MENU;
+        this.mainMenuEl.classList.toggle('hidden', !showMenu);
+        if (!showMenu) {
+            this.instructionsEl.classList.add('hidden');
+        }
+    }
+
     startGame() {
-        this.state = GameState.PLAYING;
-        this.mainMenuEl.classList.add('hidden');
-        this.instructionsEl.classList.add('hidden');
         this.player = new Player(80, CONFIG.HEIGHT / 2);
+        this.setState(GameState.PLAYING);
+    }
+
+    returnToMenu() {
+        this.setState(GameState.MENU);
     }
 
     showInstructions() {
@@ -370,8 +407,9 @@ class Game {
     }
 
     start() {
+        if (this.rafId !== null) return;
         this.lastTime = performance.now();
-        requestAnimationFrame((ts) => this.loop(ts));
+        this.rafId = requestAnimationFrame((ts) => this.loop(ts));
     }
 
     loop(timestamp) {
@@ -382,7 +420,7 @@ class Game {
         this.render();
         this.input.clearFrame();
 
-        requestAnimationFrame((ts) => this.loop(ts));
+        this.rafId = requestAnimationFrame((ts) => this.loop(ts));
     }
 
     update(dt) {
@@ -394,7 +432,16 @@ class Game {
         }
 
         if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape')) {
-            this.state = this.state === GameState.PLAYING ? GameState.PAUSED : GameState.PLAYING;
+            if (this.state === GameState.PLAYING) {
+                this.setState(GameState.PAUSED);
+            } else if (this.state === GameState.PAUSED) {
+                this.setState(GameState.PLAYING);
+            }
+            return;
+        }
+
+        if (this.state === GameState.PAUSED && this.input.wasPressed('KeyM')) {
+            this.returnToMenu();
             return;
         }
 
@@ -404,13 +451,16 @@ class Game {
     }
 
     render() {
+        RenderUtils.clearCanvas(this.ctx, CONFIG.WIDTH, CONFIG.HEIGHT);
         this.world.render(this.ctx);
         this.player.render(this.ctx);
 
         if (this.state === GameState.PLAYING) {
             this.renderHUD();
         } else if (this.state === GameState.PAUSED) {
-            this.renderOverlay('PAUSED', 'Press P or ESC to Resume');
+            this.renderOverlay('PAUSED', 'Press P / ESC to Resume  |  M for Menu');
+        } else if (this.state === GameState.GAME_OVER) {
+            this.renderOverlay('MISSION FAILED', 'Press ENTER to Retry');
         }
     }
 
